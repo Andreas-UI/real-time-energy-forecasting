@@ -15,6 +15,30 @@ The project covers the full path from raw data to a live dashboard: cleaning 20 
 
 ![Dashboard with a heatmap of the gap between expected and metered energy for 16 sites across a year, above a line chart for one site.](assets/dashboard.png)
 
+## How it works
+
+A model is trained once on historical data, then used on live weather. Both paths build features with the same code.
+
+```mermaid
+flowchart TB
+    subgraph batch["Batch: learn from a year of history"]
+        direction LR
+        raw[("Meters, weather,<br/>buildings")] --> clean["Clean and combine<br/>PySpark"]
+        clean --> train["Train and validate<br/>Spark ML"]
+        train --> model[["Saved model"]]
+    end
+
+    subgraph live["Live: predict as weather arrives"]
+        direction LR
+        sensors["Weather feed<br/>Python producer"] --> kafka{{"Kafka"}}
+        kafka --> stream["Apply the model<br/>Structured Streaming"]
+        stream --> store[("Predictions<br/>and site totals")]
+        store --> dash["Live dashboard<br/>Streamlit"]
+    end
+
+    batch -- "saved model" --> live
+```
+
 ## The three areas
 
 ### 1. Data engineering
@@ -22,6 +46,25 @@ The project covers the full path from raw data to a live dashboard: cleaning 20 
 **Goal:** turn raw hourly readings into data a model can trust.
 
 **What I did:** totalled four kinds of meter into 6-hour intervals, joined them with weather and building details, and checked the data for faults before training.
+
+```mermaid
+flowchart TB
+    meters[("Meter readings<br/>13.8M rows, hourly")] --> dedupe["Average repeated hours"]
+    dedupe --> total["Total all meters per building<br/>in 6-hour intervals"]
+    total --> faulty["Drop faulty readings<br/>building 1099, site 0 before 21 May"]
+
+    weather[("Weather<br/>hourly, 16 sites")] --> avg["Average per site<br/>in 6-hour intervals"]
+    avg --> calendar["Add calendar features<br/>correct shifted weekdays"]
+    weather --> peak["Find each site's<br/>peak months"]
+
+    buildings[("Buildings<br/>size, use, age")] --> installed["Add installed meter types"]
+
+    faulty --> join["Join on building, date and interval"]
+    calendar --> join
+    peak --> join
+    installed --> join
+    join --> table[("Training table<br/>1.38M rows")]
+```
 
 **Result:** four problems that would have misled a model, each shown in the [data exploration notebook](notebooks/data_exploration.ipynb):
 
@@ -36,6 +79,26 @@ The project covers the full path from raw data to a live dashboard: cleaning 20 
 
 **What I did:** compared a random forest with gradient-boosted trees, keeping each building entirely in training or entirely in validation so that nothing leaked between them. The winner was saved as one pipeline holding every step from missing weather values to the final prediction.
 
+```mermaid
+flowchart TB
+    table[("Training table<br/>999 buildings")] --> folds["3-fold cross-validation<br/>each building stays in one fold"]
+    folds --> rf["Random forest<br/>RMSLE 1.30"]
+    folds --> gbt["Gradient boosting<br/>RMSLE 1.46"]
+    rf --> best{"Lowest<br/>error?"}
+    gbt --> best
+    best -- "random forest" --> pipeline
+
+    subgraph pipeline["Saved pipeline, trained on every row"]
+        direction LR
+        impute["Fill missing<br/>weather"] --> derive["Derive humidity,<br/>enthalpy, volume, age"]
+        derive --> encode["Encode<br/>categories"]
+        encode --> forest["Random forest<br/>on log energy"]
+        forest --> back["Convert back<br/>to energy"]
+    end
+
+    pipeline --> test["Test on 449 unseen buildings<br/>RMSLE 1.27"]
+```
+
 **Result:** the random forest won. A building's size, site and installed meters matter far more than the weather.
 
 ### 3. Real-time streaming
@@ -43,6 +106,22 @@ The project covers the full path from raw data to a live dashboard: cleaning 20 
 **Goal:** make the same predictions live, as weather readings come in.
 
 **What I did:** built a producer that replays weather sensors and a Spark job that averages each site's readings per interval, applies the model and publishes predictions and daily site totals. A dashboard compares them with the meters.
+
+```mermaid
+flowchart TB
+    producer["Producer<br/>one day of weather per second"] --> t1{{"Kafka topic<br/>energy.weather"}}
+    t1 --> window["Average per site in 6-hour windows<br/>accepts data up to 6 hours late"]
+    static[("Buildings and<br/>peak months")] --> features
+    window --> features["Build features"]
+    features --> model[["Saved model"]]
+    model --> parquet[("Predictions<br/>Parquet")]
+    parquet --> daily["Add up per site and day"]
+    daily --> site[("Site totals<br/>Parquet")]
+    site --> dash["Streamlit dashboard"]
+    actual[("Meter readings")] --> dash
+    parquet --> t2{{"Kafka topic<br/>energy.predictions"}}
+    daily --> t3{{"Kafka topic<br/>energy.site-daily"}}
+```
 
 **Result:** an automated test confirms that the live predictions match the batch ones. Late or out-of-order readings still land in the right interval, up to six hours late.
 
@@ -109,13 +188,7 @@ To run it without Kafka, replace `--kafka localhost:9092` with `--folder feed` i
 
 The automated tests and the results above use folder mode. The Kafka mode shares the same streaming code, but has not been tested end to end.
 
-## How it fits together
-
-```
-weather readings → Kafka → 6-hour averages → model → predictions (Parquet) → Kafka
-                                                            ↓
-                                              daily site totals → dashboard
-```
+## Project layout
 
 ```
 src/building_energy/
