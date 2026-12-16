@@ -1,0 +1,6 @@
+# A single Kafka broker for local use, reachable at localhost:9092.
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    ports:
+      - "127.0.0.1:9092:9092"

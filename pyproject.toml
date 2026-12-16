@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "building-energy"
+version = "0.1.0"
+description = "Building energy forecasting with Spark ML, Structured Streaming and Kafka"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "kafka-python>=2.1",
+    "numpy>=1.26",
+    "pandas>=2.2",
+    "plotly>=5.24",
+    "pyarrow>=15",
+    "pyspark==3.5.5",
+    "setuptools>=68",
+    "streamlit>=1.40",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[project.scripts]
+building-energy = "building_energy.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["notebooks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B905"]

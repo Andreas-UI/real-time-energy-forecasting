@@ -1,0 +1,31 @@
+{
+  "test_buildings": 449,
+  "test_rows": 623353,
+  "floor_area_baseline": {
+    "rmsle": 1.562,
+    "mean_absolute_error": 5293.0,
+    "median_absolute_error": 600.8,
+    "site_day_error": 0.789
+  },
+  "random_forest": {
+    "rmsle": 1.267,
+    "mean_absolute_error": 4023.5,
+    "median_absolute_error": 383.8,
+    "site_day_error": 0.337
+  },
+  "cross_validation": {
+    "random_forest": {
+      "rmsle": 1.302,
+      "mean_absolute_error": 2695.5,
+      "median_absolute_error": 362.1,
+      "site_day_error": 0.432
+    },
+    "gradient_boosting": {
+      "rmsle": 1.458,
+      "mean_absolute_error": 3905.5,
+      "median_absolute_error": 412.7,
+      "site_day_error": 0.426
+    }
+  },
+  "site_scale": 1.49
+}

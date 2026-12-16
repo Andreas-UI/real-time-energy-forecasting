@@ -1,0 +1,26 @@
+# Data and generated files
+data/
+models/
+stream/
+feed/
+metastore_db/
+spark-warehouse/
+derby.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
